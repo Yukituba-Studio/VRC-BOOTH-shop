@@ -3,14 +3,19 @@
     assign:(el, value) => { el.textContent = value; return value; },
     attr:(el, key, value) => { el.setAttribute(key, value); return value; }
   };
-  let groups = new Map(), shops = new Set(), registryReady = false, ratingsReady = false;
+  let groups = new Map(), shops = new Set(), registryReady = false, registryStale = false, ratingsReady = false;
   let item = null, shopBadge, galleryBox, totalLabel, totalValue, totalCount, totalLine, totalTheme, totalGiftMark, timer;
   const forms = new Map();
   const optimistic = new Map();
+  const lastNonempty = new Map();
   const loadedIds = new Set(), pendingIds = new Set();
+  const risingIds = new Set();
+  let trendMark;
   const failedIds = new Map();
   const localVoteState = new Map();
   const autoDeleteAttempted = new Set();
+  const ratingIdentityUserIdKey = 'ratingIdentityUserId';
+  let ratingIdentityUserId = '';
   let lastHref = location.href;
   const visible = el => el.getClientRects().length > 0 &&
     getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
@@ -25,10 +30,13 @@
     return el;
   }
   function hasSavedVote(id, kind, variation, itemUrl) {
-    const key = StarModel.storageKey(id, kind, variation);
+    if (!ratingIdentityUserId) return false;
+    const identityUserId = ratingIdentityUserId;
+    const key = StarModel.storageKey(id, kind, variation, identityUserId);
     if (!localVoteState.has(key)) {
       localVoteState.set(key, null);
       chrome.storage.local.get(key).then(saved => {
+        if (ratingIdentityUserId !== identityUserId) return;
         const value = saved[key];
         localVoteState.set(key, Number.isInteger(value) && value >= 1 && value <= 5);
         if (localVoteState.get(key)) {
@@ -42,13 +50,13 @@
     return hasVote;
   }
   function deleteOwnVote(id, kind, variation, itemUrl) {
-    const key = StarModel.storageKey(id, kind, variation);
+    const key = StarModel.storageKey(id, kind, variation, ratingIdentityUserId);
     if (autoDeleteAttempted.has(key)) return;
     autoDeleteAttempted.add(key);
     void (async () => {
       try {
         const reply = await chrome.runtime.sendMessage({type:'stars:delete',
-          item:itemUrl, kind, variation});
+          item:itemUrl, kind, variation, identityUserId:ratingIdentityUserId});
         if (!reply?.ok) return;
         localVoteState.set(key, false);
         if (Number.isInteger(reply.prev) && reply.prev > 0) {
@@ -82,14 +90,21 @@
     status.setAttribute('role', 'status');
     const form = {el, average, giftValue, giftCount, status, kind, variation, editable,
       selected:0, sent:0, ready:false, pending:false, buttons:[]};
+    form.identityUserId = ratingIdentityUserId;
     function update() {
       form.buttons.forEach((b, i) => {
         ui.assign(b, i < form.selected ? '★' : '☆');
         b.setAttribute('aria-pressed', String(i + 1 === form.selected));
-        b.disabled = !form.ready || form.pending;
+        b.disabled = !form.ready || !loadedIds.has(formItem) || form.pending;
       });
-      form.ok.disabled = !form.ready || form.pending || !form.selected || form.selected === form.sent;
+      form.ok.disabled = !form.ready || !loadedIds.has(formItem) || form.pending || !form.selected || form.selected === form.sent;
+      if (form.cancel) {
+        const hasRating = form.ready && StarModel.validStars(form.sent);
+        form.cancel.hidden = !hasRating;
+        form.cancel.disabled = !hasRating || !loadedIds.has(formItem) || form.pending;
+      }
     }
+    form.refreshControls = update;
     for (let n = 1; n <= 5; n++) {
       const button = element('button', 'stars-star', '☆');
       button.type = 'button';
@@ -105,7 +120,12 @@
       form.pending = true; ui.assign(status, '送信中…'); update();
       try {
         const reply = await chrome.runtime.sendMessage({type:'stars:submit',
-          item:location.origin + location.pathname, kind, variation, stars:selected});
+          item:StarModel.ratingUrl(formItem, currentShop(), location.href), kind, variation, stars:selected,
+          identityUserId:form.identityUserId});
+        if (reply?.needsVerification) {
+          ui.assign(status, '評価にはVRChatプロフィールで本人確認してください。');
+          return;
+        }
         if (!reply?.ok) throw new Error('Submission failed');
         form.sent = selected; ui.assign(status, '評価を反映しました');
         if (!reply.unchanged && Number.isInteger(reply.prev)) {
@@ -116,8 +136,29 @@
       } catch { ui.assign(status, '送信できませんでした'); }
       finally { form.pending = false; update(); }
     });
-    controls.append(form.ok); el.append(header, controls, status); update();
-    const key = StarModel.storageKey(item, kind, variation);
+    form.cancel = element('button', 'stars-cancel', '自分の評価を取り消す');
+    form.cancel.type = 'button';
+    form.cancel.hidden = true;
+    form.cancel.addEventListener('click', async () => {
+      if (!form.ready || !loadedIds.has(formItem) || form.pending || !form.sent) return;
+      if (kind === 'gift' ? !giftLink() : !purchasedRows().has(variation)) return;
+      const previous = form.sent;
+      form.pending = true; ui.assign(status, '送信中…'); update();
+      try {
+        const reply = await chrome.runtime.sendMessage({type:'stars:delete',
+          item:StarModel.ratingUrl(formItem, currentShop(), location.href), kind, variation, identityUserId:form.identityUserId});
+        if (!reply?.ok) throw new Error('Could not cancel');
+        applyRemoval(formItem, kind, variation, Number.isInteger(reply.prev) && reply.prev > 0 ? reply.prev : previous);
+        form.sent = form.selected = 0;
+        ui.assign(status, '評価を取り消しました');
+        draw();
+        await loadGroups(true);
+      } catch { ui.assign(status, '送信できませんでした'); }
+      finally { form.pending = false; update(); }
+    });
+    controls.append(form.ok, form.cancel); el.append(header, controls, status); update();
+    const key = StarModel.storageKey(item, kind, variation, ratingIdentityUserId);
+    form.storageKey = key;
     chrome.storage.local.get(key).then(saved => {
       if (Number.isInteger(saved[key]) && saved[key] >= 1 && saved[key] <= 5)
         form.selected = form.sent = saved[key];
@@ -148,6 +189,19 @@
     const published = StarModel.index(data);
     if (ids) {
       const wanted = new Set(ids);
+      const now = Date.now();
+      const publishedIds = new Set();
+      for (const key of published.keys()) {
+        const id = key.split(':')[0];
+        publishedIds.add(id); lastNonempty.set(id, now);
+      }
+      // A freshly published aggregate can lag behind a successful submission.
+      // Keep the last visible result during that short interval.
+      for (const [key, value] of groups) {
+        const id = key.split(':')[0];
+        if (wanted.has(id) && !publishedIds.has(id) &&
+            now - (lastNonempty.get(id) || 0) < 900000) published.set(key, value);
+      }
       for (const key of groups.keys()) if (wanted.has(key.split(':')[0])) groups.delete(key);
       for (const [key, value] of published) if (wanted.has(key.split(':')[0])) groups.set(key, value);
     }
@@ -193,6 +247,14 @@
       if (badge.nextElementSibling !== mark) badge.after(mark);
     } else mark?.remove();
   }
+  function trendBadge(parent, existing, show) {
+    if (!show) { existing?.remove(); return null; }
+    if (!existing?.isConnected) {
+      existing = element('span', 'stars-trend-mark', '評価が急増');
+      parent.append(existing);
+    }
+    return existing;
+  }
   function placeGallery() {
     const {thumbnails, column, image} = BoothPage.galleryTargets(document);
     if (!thumbnails && !column && !image) return false;
@@ -219,13 +281,13 @@
       totalTheme = theme;
       totalLine.setAttribute('data-stars-theme', theme);
     }
-    const color = total ? StarTheme.accent(BoothPage.accentTargets(document), style, galleryBox.parentElement)
-      : StarTheme.contrastText(StarTheme.background(galleryBox.parentElement, style));
+    const color = StarTheme.readableText(galleryBox.parentElement, style);
     if (totalLine.style.getPropertyValue('--stars-total-color') !== color)
       totalLine.style.setProperty('--stars-total-color', color);
     textIfChanged(totalValue, total ? (total.sum / total.count).toFixed(1) : '');
     textIfChanged(totalCount, total ? total.count + '件' : '');
     const markText = StarModel.giftLabel(groups, item);
+    trendMark = trendBadge(totalLine, trendMark, !!total && risingIds.has(item));
     if (markText) {
       if (!totalGiftMark?.isConnected) {
         totalGiftMark = element('span', 'stars-gift-mark');
@@ -251,6 +313,10 @@
     return BoothRegistry.shopKey(location.href) ||
       BoothRegistry.shopKey(BoothPage.productShopLink(document)?.href || '');
   }
+  function registrationStatus(shop) {
+    if (!registryReady || !shop) return null;
+    return shops.has(shop) ? true : registryStale ? null : false;
+  }
   function draw() {
     lastHref = location.href;
     const current = StarModel.itemId(location.href);
@@ -263,9 +329,9 @@
       const article = BoothPage.itemArticle(document);
       if (article) {
         const shop = currentShop();
-        const registered = registryReady && shop ? shops.has(shop) : null;
+        const registered = registrationStatus(shop);
         const ownerProduct = BoothPage.isOwnItem(document, visible);
-        const itemUrl = location.origin + location.pathname;
+        const itemUrl = StarModel.ratingUrl(item, shop, location.href);
         const targets = new Map();
         // An unavailable registry or an unresolved shop is unknown, not unregistered.
         // Keep public ratings available while withholding the registration badge.
@@ -294,12 +360,18 @@
         for (const [key, t] of targets) {
           let f = forms.get(key);
           if (!f) { f = makeForm(t.kind, t.variation, t.editable); forms.set(key, f); }
+          f.refreshControls?.();
           if (f.row !== t.row || !f.el.isConnected) { t.row.append(f.el); f.row = t.row; }
           // The panel itself is white for legibility. Sample its surrounding shop surface.
           const theme = StarTheme.classify(StarTheme.background(f.el.parentElement, node => getComputedStyle(node)));
           if (theme !== f.theme) {
             f.theme = theme;
             f.el.setAttribute('data-stars-theme', theme);
+          }
+          const ink = StarTheme.readableText(f.el.parentElement, node => getComputedStyle(node));
+          if (f.el.style.getPropertyValue('--panel-ink') !== ink) {
+            f.el.style.setProperty('--panel-ink', ink);
+            f.el.style.setProperty('--panel-muted', ink);
           }
           const scope = StarModel.scope(item, t.kind, t.variation);
           const group = groups.get(scope);
@@ -323,13 +395,15 @@
       }
       // Badge placement does not depend on the rating article being detected.
       const shop = currentShop();
-      placeShopBadge(registryReady && shop ? shops.has(shop) : null);
+      placeShopBadge(registrationStatus(shop));
     }
     const home = BoothPage.isHomePage(location);
+    if (!item && !home && !BoothPage.isListingPage(location)) return;
     const shopHome = home && BoothPage.isShopHomePage(location);
     if (shopHome) {
       for (const badge of document.querySelectorAll('.stars-card-rating, .stars-card-summary, .stars-card-total-badge, .stars-gift-mark, .stars-gift-heavy'))
         badge.remove();
+      for (const badge of document.querySelectorAll('.stars-trend-mark')) badge.remove();
       return;
     }
     const cards = home ? BoothPage.shopHomeCards(document) : BoothPage.ratedItemCards(document);
@@ -342,6 +416,7 @@
         removeCardBadge(card.querySelector('.stars-card-total-badge'));
         card.querySelector('.stars-card-rating')?.remove();
         card.querySelector('.stars-gift-mark')?.remove();
+        card.querySelector('.stars-trend-mark')?.remove();
         continue;
       }
       label?.remove();
@@ -350,6 +425,14 @@
       const mark = StarModel.giftLabel(groups, id);
       placeCardBadge(card, StarModel.total(groups, id),
         mark === 'ギフト評価のみ' || (home && !shopHome) ? mark : null);
+      const rating = card.querySelector('.stars-card-rating');
+      const oldTrend = card.querySelector('.stars-trend-mark');
+      if (rating && risingIds.has(id)) {
+        if (!oldTrend) {
+          const label = element('span', 'stars-trend-mark', '評価が急増');
+          rating.after(label);
+        }
+      } else oldTrend?.remove();
     }
     queueRatings([...needed]);
   }
@@ -369,6 +452,8 @@
     try {
       const reply = await chrome.runtime.sendMessage({type:'stars:load', fresh, ids});
       if (reply?.ok) {
+        for (const id of ids) risingIds.delete(id);
+        for (const id of reply.rising || []) if (ids.includes(id)) risingIds.add(id);
         reconcile(reply.data, ids); ratingsReady = true;
         ids.forEach(id => { loadedIds.add(id); failedIds.delete(id); });
       } else ids.forEach(id => failedIds.set(id, Date.now()));
@@ -383,9 +468,12 @@
     try {
       let state = await chrome.runtime.sendMessage({type:'state'});
       // Highlight mode can return an expired cache without refreshing it.
-      if (!state?.ok || state.registryCurrent === false)
-        state = await chrome.runtime.sendMessage({type:'registry:badge'});
-      registryReady = !!state?.ok && state.registryCurrent !== false && Array.isArray(state.shops);
+      if (!state?.ok || state.registryCurrent === false) {
+        const refreshed = await chrome.runtime.sendMessage({type:'registry:badge'}).catch(() => null);
+        if (refreshed?.ok) state = refreshed;
+      }
+      registryReady = !!state?.ok && Array.isArray(state.shops);
+      registryStale = state?.registryCurrent === false;
       shops = new Set(registryReady ? state.shops.map(s =>
         BoothRegistry.shopKey(s.shopUrl || '') ||
         BoothRegistry.shopKey(BoothRegistry.shopUrl(String(s.key || '').toLowerCase()))).filter(Boolean) : []);
@@ -399,6 +487,45 @@
     await loadRegistry();
     draw();
   }
+  function setRatingIdentity(value) {
+    const next = typeof value === 'string' && /^usr_[a-z0-9_-]{1,64}$/i.test(value) ? value : '';
+    if (next === ratingIdentityUserId) return;
+    ratingIdentityUserId = next;
+    for (const form of forms.values()) form.el.remove();
+    forms.clear();
+    localVoteState.clear();
+    autoDeleteAttempted.clear();
+    draw();
+  }
+  chrome.storage.local.get(ratingIdentityUserIdKey).then(saved =>
+    setRatingIdentity(saved[ratingIdentityUserIdKey])).catch(() => {});
+  chrome.storage.onChanged?.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (ratingIdentityUserIdKey in changes)
+      setRatingIdentity(changes[ratingIdentityUserIdKey].newValue);
+    const ids = new Set();
+    for (const [key, change] of Object.entries(changes)) {
+      for (const form of forms.values()) {
+        if (form.storageKey !== key || form.pending) continue;
+        form.sent = StarModel.validStars(change.newValue) ? change.newValue : 0;
+        form.selected = form.sent;
+        form.refreshControls?.();
+      }
+      const purchase = /^stars:v[34]:.*?:(\d+):(\d+):purchase$/.exec(key);
+      const gift = /^stars:v[34]:.*?:(\d+):gift$/.exec(key);
+      const match = purchase || gift;
+      if (!match || !loadedIds.has(match[1])) continue;
+      const id = match[1], kind = purchase ? 'purchase' : 'gift', variation = purchase ? match[2] : null;
+      ids.add(id);
+      const form = forms.get(purchase ? 'purchase:' + variation : 'gift');
+      if (id !== item || form?.pending) continue;
+      const before = Number.isInteger(change.oldValue) ? change.oldValue : 0;
+      const after = Number.isInteger(change.newValue) ? change.newValue : 0;
+      if (after >= 1 && after <= 5 && before !== after) applyVote(id, kind, variation, after, before);
+      else if (!after && before >= 1 && before <= 5) applyRemoval(id, kind, variation, before);
+    }
+    if (ids.size) { draw(); void loadGroups(true, [...ids]); }
+  });
   new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(draw, 180); })
     .observe(document.documentElement, {childList:true, subtree:true, attributes:true,
       attributeFilter:['class', 'style', 'hidden', 'href', 'data-product-id', 'data-item-id', 'id']});

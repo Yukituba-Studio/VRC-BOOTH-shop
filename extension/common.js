@@ -5,7 +5,7 @@ globalThis.BoothRegistry ||= (() => {
       const url = new URL(value);
       if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
       const match = /^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\.booth\.pm$/i.exec(url.hostname);
-      return match && match[1].toLowerCase() !== 'www' ? match[1].toLowerCase() : null;
+      return match && !['www','accounts','help'].includes(match[1].toLowerCase()) ? match[1].toLowerCase() : null;
     } catch { return null; }
   }
   function itemId(value) {
@@ -17,6 +17,14 @@ globalThis.BoothRegistry ||= (() => {
     } catch { return null; }
   }
   function shopUrl(key) { return 'https://' + key + '.booth.pm/'; }
+  function displayName(shop, metadataTitle = '') {
+    const key = String(shop?.key || '').trim();
+    for (const value of [shop?.shopName, metadataTitle]) {
+      const name = typeof value === 'string' ? value.trim() : '';
+      if (name && name.toLowerCase() !== key.toLowerCase()) return name;
+    }
+    return key;
+  }
   function userCount(shops) {
     const ids = new Set();
     for (const shop of shops || []) for (const person of shop.registeredBy || []) {
@@ -56,5 +64,5 @@ globalThis.BoothRegistry ||= (() => {
       ? 'https://vrchat.com/home/user/' + encodeURIComponent(person.id.trim())
       : vrSearch(person.name);
   }
-  return {shopKey, itemId, shopUrl, normalize, userCount, resultUrl, vrSearch, vrLink};
+  return {shopKey, itemId, shopUrl, displayName, normalize, userCount, resultUrl, vrSearch, vrLink};
 })();

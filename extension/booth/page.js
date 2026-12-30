@@ -26,11 +26,12 @@ globalThis.BoothPage ||= (() => {
   });
 
   function isBoothDomain(location) {
-    return location.hostname === 'booth.pm' || location.hostname.endsWith('.booth.pm');
+    return location.hostname === 'booth.pm' ||
+      !!BoothRegistry.shopKey('https://' + location.hostname + '/');
   }
 
   function isShopHome(location) {
-    return isBoothDomain(location) && location.hostname !== 'booth.pm' && location.pathname === '/';
+    return !!BoothRegistry.shopKey('https://' + location.hostname + '/') && location.pathname === '/';
   }
   function isHomePage(location) {
     return isBoothDomain(location) && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?)?$/i.test(location.pathname);
@@ -94,10 +95,11 @@ globalThis.BoothPage ||= (() => {
 
   function cardFavoriteTarget(card) {
     const named = card.querySelector('.item-card__favorite, .item-card__favorites, .item-card__like, .item-card__likes') ||
-      card.querySelector('.item-card__favorite-button, .item-card__like-button, button[aria-label*="スキ"], a[aria-label*="スキ"], button[aria-label*="お気に入り"], a[aria-label*="お気に入り"], button[title*="スキ"]');
-    if (named) return named;
+      card.querySelector('.item-card__favorite-button, .item-card__like-button, button[aria-label*="スキ"], a[aria-label*="スキ"], button[aria-label*="お気に入り"], a[aria-label*="お気に入り"], button[title*="スキ"], button[aria-label*="favorite" i], a[aria-label*="favorite" i], button[title*="favorite" i]');
+    if (named) return named.matches?.('button, a, [role="button"]') ? named :
+      named.querySelector?.('button, a, [role="button"]') || named;
     const heart = card.querySelector('[class*="suki"], [class*="favorite-count"], [class*="like-count"], [class*="heart"], svg[data-icon="heart"], svg use[href*="heart"]');
-    if (heart) return heart.closest('button, [role="button"]') || heart.closest('svg') || heart;
+    if (heart) return heart.closest('button, a, [role="button"]') || heart.closest('svg')?.parentElement || heart;
     const control = Array.from(card.querySelectorAll('button, a, [role="button"]')).find(control => {
       const label = [control.getAttribute('aria-label'), control.getAttribute('title'), control.textContent]
         .filter(Boolean).join(' ');
@@ -113,6 +115,7 @@ globalThis.BoothPage ||= (() => {
     return card.querySelector('.item-card__footer, .item-card__meta, .item-card__details, .item-card__info') || card;
   }
 
+
   function shopCandidates(card, base) {
     const shopLinks = Array.from(card.querySelectorAll(selectors.shopNameLinks));
     const links = shopLinks.length ? shopLinks : Array.from(card.querySelectorAll('a[href]'));
@@ -124,7 +127,7 @@ globalThis.BoothPage ||= (() => {
       catch { return null; }
     }).filter(Boolean));
     const names = Array.from(card.querySelectorAll(selectors.shopNames))
-      .map(element => element.textContent);
+      .map(element => (element.textContent || '').trim()).filter(Boolean);
     return {keys, names};
   }
 
@@ -154,7 +157,8 @@ globalThis.BoothPage ||= (() => {
       if (link.closest(selectors.giftExcluded) || !isVisible(link)) return false;
       try {
         const url = new URL(link.getAttribute('href'), base);
-        return link.textContent.trim().replace(/\s+/g, ' ') === 'ギフト受け取り画面へ' &&
+        const label = link.textContent.trim().replace(/\s+/g, ' ');
+        return (label === 'ギフト受け取り画面へ' || /^(?:view|open|go to|see).*gift/i.test(label)) &&
           url.protocol === 'https:' && url.hostname === 'booth.pm' && !url.port &&
           !url.username && !url.password &&
           /^\/gifts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i.test(url.pathname);
@@ -163,7 +167,7 @@ globalThis.BoothPage ||= (() => {
   }
 
   function isOwnItem(document, isVisible) {
-    const ownerLabels = new Set(['ギフトを発行', 'この商品を編集']);
+    const ownerLabels = new Set(['ギフトを発行', 'この商品を編集', 'Issue a gift', 'Edit this item', 'Edit item']);
     return Array.from(document.querySelectorAll(selectors.ownerActions)).some(action => {
       if (action.tagName !== 'BUTTON' || !isVisible(action)) return false;
       const labels = [
@@ -184,7 +188,7 @@ globalThis.BoothPage ||= (() => {
       if (!validVariation(id) || rows.has(id)) continue;
       const owned = Array.from(row.querySelectorAll(selectors.purchasedLabels)).some(element =>
         !element.closest('.stars-panel') &&
-        element.textContent.trim() === '購入済み' && isVisible(element));
+        /^(?:購入済み|Purchased|Already purchased)$/i.test(element.textContent.trim()) && isVisible(element));
       rows.set(id, {row, owned});
     }
     return rows;

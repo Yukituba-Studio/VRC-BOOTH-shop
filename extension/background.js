@@ -1,6 +1,6 @@
 importScripts('common.js', 'booth/page.js');
 importScripts('pack-core.js', 'pack-worker.js');
-importScripts('ratings/model.js', 'ratings/selection.js', 'ratings/service.js');
+importScripts('ratings/model.js', 'ratings/selection.js', 'ratings/trends.js', 'ratings/service.js');
 importScripts('notices/center.js');
 
 const REGISTRY_URL = 'https://2bakihsmt-ctrl.github.io/KI_VRCBOOTH/shops.json';
@@ -132,7 +132,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     }
     if (message.type === 'notice:read') { await NoticeCenter.read(); return {ok:true}; }
     if (message.type === 'notice:report' || message.type === 'notice:clear') {
-      if (!['rank','read','send'].includes(message.id)) return {ok:false};
+      if (!['rank','read','send','anonymous'].includes(message.id)) return {ok:false};
       if (message.type === 'notice:report') await NoticeCenter.report(message.id);
       else await NoticeCenter.clear(message.id);
       return {ok:true};
@@ -162,7 +162,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
           : {ok:false, filterEnabled:false};
       }
       try { return {ok: true, filterEnabled, shops: await registry(), registryCurrent:true}; }
-      catch { return {ok: false, filterEnabled}; }
+      catch {
+        const {registryCache} = await chrome.storage.local.get('registryCache');
+        return registryCache?.schema === 3 && Array.isArray(registryCache.shops)
+          ? {ok:true, filterEnabled, shops:registryCache.shops, registryCurrent:false, stale:true}
+          : {ok:false, filterEnabled};
+      }
     }
     if (message.type === 'toggle' && typeof message.enabled === 'boolean') {
       await chrome.storage.local.set({filterEnabled: message.enabled});

@@ -4,6 +4,7 @@ globalThis.NoticeCenter = (() => {
     rank: {color:'yellow', text:'現在、新しいショップ登録を受け付けていません。'},
     limit: {color:'red', text:'BOOTHの制限のため、読み込みを止めています。\nしばらく待ってください。'},
     read: {color:'blue', text:'BOOTHの画面が変わったため、一部表示できません。'},
+    anonymous: {color:'blue', text:'匿名設定を更新しています。'},
     send: {color:'gray', text:'送信できませんでした。しばらく待ってください。'}
   };
   let chain = Promise.resolve();
@@ -28,6 +29,7 @@ globalThis.NoticeCenter = (() => {
     chain = work;
     return work;
   }
-  return {key, active, report:(id, until) => update('report', id, until),
+    return {key, active, report:(id, until) => update('report', id,
+    until || (id === 'send' ? Date.now() + 300000 : id === 'anonymous' ? Date.now() + 30000 : undefined)),
     clear:id => update('clear', id), read:() => update('read')};
 })();

@@ -87,6 +87,8 @@
     return 'registrationSecret:' + userId;
   }
 
+  const ratingIdentityUserIdKey = 'ratingIdentityUserId';
+
   function verificationChallengeKey(userId) {
     return 'registrationVerification:' + userId;
   }
@@ -172,6 +174,7 @@
       if (!host?.isConnected || anonymousUserId !== userId) return;
       credentialLoaded = true;
       if (typeof saved[key] === 'string' && REGISTRATION_SECRET_PATTERN.test(saved[key])) {
+        await chrome.storage.local.set({[ratingIdentityUserIdKey]: userId});
         registrationSecret = saved[key];
         ui.assign(verificationCodeView, '本人確認済み');
         ui.assign(verificationStatus, '合言葉はこの拡張機能に保存されています。再確認すると新しい合言葉に更新できます。');
@@ -224,7 +227,10 @@
       if (!REGISTRATION_SECRET_PATTERN.test(result?.secret || ''))
         throw new Error('合言葉の応答が不正です');
       await chrome.storage.local.remove(verificationChallengeKey(user.id));
-      await chrome.storage.local.set({[registrationSecretKey(user.id)]: result.secret});
+      await chrome.storage.local.set({
+        [registrationSecretKey(user.id)]: result.secret,
+        [ratingIdentityUserIdKey]: user.id,
+      });
       registrationSecret = result.secret;
       credentialLoaded = true;
       verificationCode = '';
@@ -287,6 +293,7 @@
     anonymousToggle.disabled = true;
     submitButton.disabled = true;
     ui.assign(resultStatus, '匿名設定を更新中...');
+    notice('report', 'anonymous');
     try {
       const response = await fetch(ANONYMOUS_URL, {
         method: 'POST',
@@ -324,6 +331,7 @@
       notice('report', 'send');
       ui.assign(resultStatus, 'エラー: ' + String(error && error.message || error));
     } finally {
+      notice('clear', 'anonymous');
       if (host?.isConnected) {
         updateAnonymousControl();
         updateSubmitButton();

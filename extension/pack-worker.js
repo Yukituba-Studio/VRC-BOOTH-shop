@@ -2,6 +2,8 @@
 globalThis.BoothPackWorker = (() => {
   const runs = new Map(), locks = new Map();
   const jobPrefix = 'boothPackJob:v1:', alarm = 'boothPackResume';
+  const maxPages = 10, maxCacheBytes = 5 * 1024 * 1024;
+  let cacheQueue = Promise.resolve();
   const cacheKey = search => 'boothPack:v3:' + search;
   const cooldownKey = search => 'boothPackCooldown:v1:' + search;
   const jobKey = search => jobPrefix + search;
@@ -9,6 +11,28 @@ globalThis.BoothPackWorker = (() => {
   const get = async key => (await chrome.storage.local.get(key))[key];
   const put = (key, value) => chrome.storage.local.set({[key]: value});
   const remove = key => chrome.storage.local.remove(key);
+  function saveSnapshot(key, value) {
+    const work = cacheQueue.catch(() => {}).then(async () => {
+      const bytes = text => new TextEncoder().encode(text).length;
+      const size = (k, v) => bytes(k) + bytes(JSON.stringify(v));
+      const current = size(key, value);
+      if (current > maxCacheBytes) throw new Error('保存容量の上限に達しました');
+      const all = await chrome.storage.local.get(null);
+      const others = Object.entries(all).filter(([k]) => k !== key &&
+        (k.startsWith('boothPack:v3:') || k.startsWith('boothPackStage:v1:')))
+        .sort((a,b) => (a[1]?.savedAt || 0) - (b[1]?.savedAt || 0));
+      let total = current + others.reduce((n, [k,v]) => n + size(k,v), 0);
+      const expired = [];
+      for (const [k,v] of others) {
+        if (total <= maxCacheBytes && others.length - expired.length < 20) break;
+        total -= size(k,v); expired.push(k);
+      }
+      if (expired.length) await chrome.storage.local.remove(expired);
+      await put(key, value);
+    });
+    cacheQueue = work;
+    return work;
+  }
   async function ensureAlarm() {
     if (!await chrome.alarms.get(alarm)) await chrome.alarms.create(alarm, {periodInMinutes: 1});
   }
@@ -99,11 +123,16 @@ globalThis.BoothPackWorker = (() => {
     let published = fresh || !valid;
     async function publish() {
       if (!live()) return;
-      await put(cacheKey(search), snapshot);
+      await saveSnapshot(cacheKey(search), snapshot);
       await remove(stageKey(search));
     }
     while (live()) {
       promote(snapshot, job.target);
+      if (snapshot.next && BoothPacker.pageNumber(snapshot.next) > maxPages) {
+        snapshot.capped = true;
+        if (published || snapshot.entries.length) await publish();
+        return {covered:snapshot.entries.length, complete:false, capped:true};
+      }
       if (snapshot.complete || snapshot.entries.length >= job.target || !snapshot.next) {
         if (published || snapshot.complete || snapshot.entries.length >= job.pageEnd) {
           published = true;
@@ -112,7 +141,7 @@ globalThis.BoothPackWorker = (() => {
         return {covered: snapshot.entries.length, complete: snapshot.complete};
       }
       const result = await BoothPacker.collect({
-        next: snapshot.next, searchUrl: search, isActive: live,
+        next: snapshot.next, searchUrl: search, isActive: live, lastPage:maxPages,
         loadPage: base => parsePage(base, search, keys, signal),
         wait: ms => delay(ms, signal), retryDelay: n => delay(n * 1000, signal),
         onLimited: async () => {
@@ -121,14 +150,14 @@ globalThis.BoothPackWorker = (() => {
           await put(cooldownKey(search), until);
           await globalThis.NoticeCenter?.report('limit', until).catch(() => {});
           if (published) await put(cacheKey(search), snapshot);
-          else await put(stageKey(search), snapshot);
+          else await saveSnapshot(stageKey(search), snapshot);
         },
         onPage: async page => {
           if (!live()) return false;
           ingest(snapshot, page, job.target);
           if (!published && (snapshot.complete || snapshot.entries.length >= job.pageEnd)) published = true;
           if (published) await publish();
-          else await put(stageKey(search), snapshot);
+          else await saveSnapshot(stageKey(search), snapshot);
           return !snapshot.complete && snapshot.entries.length < job.target;
         }
       });
@@ -150,9 +179,9 @@ globalThis.BoothPackWorker = (() => {
         while (!controller.signal.aborted) {
           const result = await run(search, job, controller);
           if (!result || controller.signal.aborted || BoothPacker.coolingDown(await get(cooldownKey(search)))) break;
-          if (!result.complete && result.covered < job.target) continue;
+          if (!result.complete && !result.capped && result.covered < job.target) continue;
           await remove(jobKey(search));
-          if (!result.complete && result.covered < job.target) {
+          if (!result.complete && !result.capped && result.covered < job.target) {
             await put(jobKey(search), {target: job.target, pageEnd: job.pageEnd, reset: false});
             continue;
           }
@@ -169,8 +198,10 @@ globalThis.BoothPackWorker = (() => {
   async function request(message, sender) {
     const search = validSearch(sender.url || sender.tab?.url);
     if (!search) return {ok: false};
-    const page = BoothPacker.pageNumber(sender.url || sender.tab.url);
-    if (!page || !Number.isSafeInteger((page + 1) * 15)) return {ok: false};
+    const sourcePage = BoothPacker.pageNumber(sender.url || sender.tab.url);
+    const page = Number.isInteger(message.displayPage) && message.displayPage >= sourcePage &&
+      message.displayPage <= maxPages ? message.displayPage : sourcePage;
+    if (!page || page > maxPages || !Number.isSafeInteger((page + 1) * 15)) return {ok: false};
     return locked(search, async () => {
       const {filterEnabled} = await chrome.storage.local.get('filterEnabled');
       if (filterEnabled === false) return {ok: false};
@@ -178,7 +209,8 @@ globalThis.BoothPackWorker = (() => {
       if (BoothPacker.coolingDown(until)) {
         const prior = await get(jobKey(search)) || {};
         await put(jobKey(search), {target: Math.max(prior.target || 0, (page + 1) * 15),
-          pageEnd: Math.max(prior.pageEnd || 0, page * 15), reset: false});
+          pageEnd: Math.max(prior.pageEnd || 0, page * 15), reset: false,
+          tabIds:[...new Set([...(prior.tabIds || []), sender.tab?.id].filter(Number.isInteger))]});
         await ensureAlarm();
         return {ok: true, cooldown: until};
       }
@@ -195,9 +227,10 @@ globalThis.BoothPackWorker = (() => {
       const current = !message.reset && runs.get(search);
       const prior = !current && !message.reset ? await get(jobKey(search)) : null;
       const job = current ? current.job : {target: prior?.target || 0, pageEnd: prior?.pageEnd || 0, reset: false};
+      job.tabIds = [...new Set([...(current?.job.tabIds || prior?.tabIds || []), sender.tab?.id].filter(Number.isInteger))];
       job.target = Math.max(job.target, (page + 1) * 15);
       job.pageEnd = Math.max(job.pageEnd, page * 15);
-      await put(jobKey(search), {target: job.target, pageEnd: job.pageEnd, reset: job.reset});
+      await put(jobKey(search), {target: job.target, pageEnd: job.pageEnd, reset: job.reset, tabIds:job.tabIds});
       await remove('boothPackError:v1:' + search);
       await ensureAlarm();
       if (!current) launch(search, job);
@@ -211,11 +244,45 @@ globalThis.BoothPackWorker = (() => {
       await ensureAlarm();
       for (const [key, job] of jobs) {
         const search = key.slice(jobPrefix.length);
+        const tabIds = await existingTabs(job.tabIds || []);
+        if (!tabIds.length) {
+          runs.get(search)?.controller.abort();
+          await remove(key);
+          continue;
+        }
+        job.tabIds = tabIds;
         if (validSearch(search) && !runs.has(search) && !BoothPacker.coolingDown(all[cooldownKey(search)])) {
           launch(search, job);
         }
       }
   }
+  async function existingTabs(ids) {
+    if (!chrome.tabs?.get) return ids;
+    const alive = await Promise.all(ids.map(async id => {
+      try { await chrome.tabs.get(id); return id; } catch { return null; }
+    }));
+    return alive.filter(Number.isInteger);
+  }
+  chrome.tabs?.onRemoved?.addListener(tabId => {
+    void (async () => {
+      const all = await chrome.storage.local.get(null);
+      for (const [key, job] of Object.entries(all)) {
+        if (!key.startsWith(jobPrefix) || !job.tabIds?.includes(tabId)) continue;
+        const search = key.slice(jobPrefix.length);
+        await locked(search, async () => {
+          const current = await get(key);
+          if (!current) return;
+          current.tabIds = (current.tabIds || []).filter(id => id !== tabId);
+          const running = runs.get(search);
+          if (running) running.job.tabIds = current.tabIds;
+          if (!current.tabIds.length) {
+            running?.controller.abort();
+            await remove(key);
+          } else await put(key, current);
+        });
+      }
+    })().catch(console.warn);
+  });
   chrome.alarms.onAlarm.addListener(event => {
     if (event.name === alarm) resumeJobs().catch(console.warn);
   });

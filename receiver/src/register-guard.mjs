@@ -42,7 +42,8 @@ export async function checkRateLimit(request, env, subjectId, scope = "registrat
   const now = Math.floor(Date.now() / 1000);
 
   for (const rule of RATE_LIMITS) {
-    const id = rule.kind === "ip" ? ip : `${scope}:${subjectId}`;
+    // IPの回数も用途ごとに数える。店舗情報の自動送信で本人確認が止まらないようにする
+    const id = rule.kind === "ip" ? `${scope}:${ip}` : `${scope}:${subjectId}`;
     const key = `rl:${rule.kind}:${id}`;
     const raw = await env.RATE_LIMIT_KV.get(key);
     let entry = raw ? JSON.parse(raw) : null;
@@ -66,7 +67,8 @@ export async function checkRateLimit(request, env, subjectId, scope = "registrat
   return { ok: true };
 }
 
-export async function checkRatingRateLimit(request, env, itemId) {
+// 本人確認を通った評価だけを数える。普通の操作では届かない値にする
+export async function checkRatingRateLimit(request, env, userId) {
   if (!env.RATE_LIMIT_KV) {
     return {
       ok: false,
@@ -76,25 +78,13 @@ export async function checkRatingRateLimit(request, env, itemId) {
   }
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const now = Math.floor(Date.now() / 1000);
+  const wait = waitSec => `評価が短時間に集中しています。約${Math.ceil(waitSec / 60)}分後にもう一度お試しください。`;
   const limits = [
-    {
-      key: `rl:rating:ip:${ip}`,
-      limit: 30,
-      windowSec: 600,
-      message: waitSec => `評価が短時間に集中しています。約${Math.ceil(waitSec / 60)}分後にもう一度お試しください。`,
-    },
-    {
-      key: "rl:rating:global",
-      limit: 60,
-      windowSec: 60,
-      message: waitSec => `評価送信が集中しています。約${waitSec}秒後にもう一度お試しください。`,
-    },
-    {
-      key: `rl:rating:item:${itemId}`,
-      limit: 10,
-      windowSec: 60,
-      message: waitSec => `この商品の評価が集中しています。約${waitSec}秒後にもう一度お試しください。`,
-    },
+    { key: `rl:rating:user:${userId}`, limit: 100, windowSec: 600, message: wait },
+    { key: `rl:rating:ip:${ip}`, limit: 300, windowSec: 600, message: wait },
+    // GitHubへの書き込みを守るための全体の上限
+    { key: "rl:rating:global", limit: 60, windowSec: 60,
+      message: waitSec => `評価送信が集中しています。約${waitSec}秒後にもう一度お試しください。` },
   ];
   const entries = [];
   for (const rule of limits) {
