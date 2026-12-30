@@ -1,0 +1,177 @@
+{
+  "manifest_version": 3,
+  "name": "VRC BOOTH shop",
+  "version": "1.0.2",
+  "description": "__MSG_extensionDescription__",
+  "permissions": [
+    "storage",
+    "offscreen",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://2bakihsmt-ctrl.github.io/*",
+    "https://*.booth.pm/*",
+    "https://booth-shop-registry.kirikabu.workers.dev/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "loading.png"
+      ],
+      "matches": [
+        "https://*.booth.pm/*",
+        "https://vrchat.com/*"
+      ]
+    }
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://booth.pm/*",
+        "https://*.booth.pm/*",
+        "https://www.google.com/search*",
+        "https://www.google.co.jp/search*"
+      ],
+      "js": [
+        "lang/english.js",
+        "lang/korean.js",
+        "lang/preferences.js",
+        "lang/ui.js",
+        "common.js",
+        "booth/page.js",
+        "mode-content.js"
+      ],
+      "css": [
+        "mode-content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.google.com/search*",
+        "https://www.google.co.jp/search*"
+      ],
+      "js": [
+        "lang/english.js",
+        "lang/korean.js",
+        "lang/preferences.js",
+        "lang/ui.js",
+        "common.js",
+        "content-search.js"
+      ],
+      "css": [
+        "search.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://booth.pm/*"
+      ],
+      "js": [
+        "lang/english.js",
+        "lang/korean.js",
+        "lang/preferences.js",
+        "lang/ui.js",
+        "common.js",
+        "booth/page.js",
+        "booth/listing.js"
+      ],
+      "css": [
+        "booth-filter.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://booth.pm/*"
+      ],
+      "js": [
+        "lang/english.js",
+        "lang/korean.js",
+        "lang/preferences.js",
+        "lang/ui.js",
+        "common.js",
+        "booth/page.js",
+        "pack-core.js",
+        "content-pack.js"
+      ],
+      "css": [
+        "pack.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.booth.pm/*"
+      ],
+      "js": [
+        "lang/english.js",
+        "lang/korean.js",
+        "lang/preferences.js",
+        "lang/ui.js",
+        "common.js",
+        "booth/page.js",
+        "shop-image.js",
+        "paged-list.js",
+        "content-shop.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://vrchat.com/home*"
+      ],
+      "js": [
+        "lang/english.js",
+        "lang/korean.js",
+        "lang/preferences.js",
+        "lang/ui.js",
+        "common.js",
+        "shop-image.js",
+        "registration/vrchat.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://booth.pm/*",
+        "https://*.booth.pm/*"
+      ],
+      "js": [
+        "lang/english.js",
+        "lang/korean.js",
+        "lang/preferences.js",
+        "lang/ui.js",
+        "common.js",
+        "booth/page.js",
+        "ratings/model.js",
+        "ratings/theme.js",
+        "ratings/page.js"
+      ],
+      "css": [
+        "ratings/styles.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "default_locale": "ja"
+}

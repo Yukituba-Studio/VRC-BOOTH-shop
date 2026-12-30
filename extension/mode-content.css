@@ -1,0 +1,7 @@
+.vrb-highlight{outline:2px solid #38a3a5!important;outline-offset:2px;border-radius:8px}
+.vrb-card-highlight .item-card__thumbnail{box-shadow:0 5px 14px rgba(224,58,70,.32)!important;border-radius:6px}
+.vrb-card-highlight :is(.item-card__title, .item-card__title-anchor, .item-card__shop-name, .item-card__shop-name-anchor),
+.vrb-card-highlight :is(.item-card__title, .item-card__shop-name) a{color:#252525!important;font-weight:700!important}
+.vrb-card-highlight :is(.item-card__price, .item-card__price *){color:#d93643!important;font-weight:700!important}
+.vrb-card-muted .item-card__thumbnail img{opacity:.5;filter:grayscale(.4)}
+.vrb-card-muted,.vrb-card-muted :is(a, .item-card__title, .item-card__price, .item-card__shop-name){color:#9296a1!important;font-weight:400!important}

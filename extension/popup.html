@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VRC BOOTH shop</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="mode-popup.css">
+</head>
+<body>
+  <header>
+    <div class="popup-heading">
+      <h1>VRC BOOTH shop</h1>
+      <div class="heading-actions">
+        <button id="notice-toggle" type="button" aria-expanded="false" aria-controls="notice-list"><span data-i18n="お知らせ">お知らせ</span><span id="notice-dot" hidden></span></button>
+        <div class="language-picker">
+          <button id="language-toggle" type="button" aria-expanded="false" aria-controls="language-list">JP 🌐</button>
+          <div id="language-list" hidden></div>
+        </div>
+      </div>
+    </div>
+    <div id="notice-list" hidden></div>
+    <label><input id="enabled" type="checkbox"> <span data-i18n="Google・BOOTH の検索と一覧を絞り込む">Google・BOOTH の検索と一覧を絞り込む</span></label>
+    <p id="status" role="status">読み込み中…</p>
+  </header>
+  <nav class="tabs" role="tablist" aria-label="ショップの並び順" data-i18n-aria="ショップの並び順">
+    <button id="tab-recent" type="button" role="tab" aria-selected="true" aria-controls="shops" data-i18n="新着">新着</button>
+    <button id="tab-popular" type="button" role="tab" aria-selected="false" aria-controls="shops" tabindex="-1" data-i18n="人気">人気</button>
+  </nav>
+  <main id="shops" role="tabpanel" aria-labelledby="tab-recent"></main>
+  <script src="common.js"></script>
+  <script src="lang/english.js"></script>
+  <script src="lang/korean.js"></script>
+  <script src="lang/preferences.js"></script>
+  <script src="lang/ui.js"></script>
+  <script src="lang/client.js"></script>
+  <script src="notices/center.js"></script>
+  <script src="notices/updates.js"></script>
+  <script src="notices/update-config.js"></script>
+  <script src="notices/popup.js"></script>
+  <script src="shop-image.js"></script>
+  <script src="paged-list.js"></script>
+  <script src="popup.js"></script>
+  <script src="mode-popup.js"></script>
+  <script src="lang/popup.js"></script>
+</body>
+</html>
