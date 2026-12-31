@@ -72,7 +72,7 @@ function createRow({shop}) {
     const body = document.createElement('div');
     const name = document.createElement('div');
     name.className = 'name';
-    ui.assign(name, shop.key);
+    name.textContent = BoothRegistry.displayName(shop);
     const count = document.createElement('div');
     count.className = 'count';
     ui.assign(count, '登録者 ' + shop.registeredBy.length + ' 人');
@@ -86,6 +86,11 @@ function createRow({shop}) {
 function activateRow(data) {
   if (!data || data.generation !== generation) return;
   ShopImages.set(data.img, data.shop.thumbnailUrl);
+  // Reading the local metadata cache does not fetch shop pages in highlight mode.
+  chrome.storage.local.get('meta:' + data.shop.key).then(saved => {
+    if (data.generation !== generation || data.name.textContent !== data.shop.key) return;
+    data.name.textContent = BoothRegistry.displayName(data.shop, saved['meta:' + data.shop.key]?.title);
+  }).catch(() => {});
   if (!highlightMode) {
     metadataQueue.push(data);
     pumpMetadata();
@@ -103,7 +108,7 @@ function pumpMetadata() {
         }).catch(() => null));
         const reply = await metadataByKey.get(shop.key);
         if (current !== generation || !reply || !reply.ok) return;
-        ui.assign(name, reply.meta.title || shop.key);
+        name.textContent = BoothRegistry.displayName(shop, reply.meta?.title);
         if (reply.meta.image && reply.meta.image !== shop.thumbnailUrl) ShopImages.set(img, reply.meta.image);
       } catch { /* Keep the JSON name and placeholder. */ }
     })().finally(() => { activeMetadata--; pumpMetadata(); });

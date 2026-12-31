@@ -71,6 +71,7 @@ globalThis.BoothPacker = (() => {
     try {
     while (next && isActive()) {
       const first = pageNumber(next);
+      if (lastPage && first > lastPage) return {next, reason:'cap'};
       const urls = [next];
       // Only synthesize page numbers when the site's next link uses that parameter.
       if (first && new URL(next).searchParams.has('page')) {

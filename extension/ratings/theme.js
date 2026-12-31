@@ -34,6 +34,23 @@ globalThis.StarTheme = (() => {
     const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
     return luminance < 0.22 ? '#ffffff' : '#1f2937';
   }
+  function luminance({r, g, b}) {
+    const linear = n => {
+      const v = n / 255;
+      return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+    };
+    return .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+  }
+  function readableText(surface, getStyle) {
+    const bg = luminance(background(surface, getStyle));
+    const candidate = getStyle(surface).color;
+    const parsed = parseColor(candidate);
+    if (parsed && parsed.a >= .9) {
+      const fg = luminance(parsed);
+      if ((Math.max(bg, fg) + .05) / (Math.min(bg, fg) + .05) >= 4.5) return candidate;
+    }
+    return (bg + .05) / .05 >= 1.05 / (bg + .05) ? '#111111' : '#ffffff';
+  }
   function accent({prices, buttons}, getStyle, surface) {
     const visible = node => (!node.getClientRects || node.getClientRects().length > 0) &&
       getStyle(node).visibility !== 'hidden';
@@ -55,5 +72,5 @@ globalThis.StarTheme = (() => {
     }
     return contrastText(background(surface, getStyle));
   }
-  return {parseColor, classify, background, contrastText, accent};
+  return {parseColor, classify, background, contrastText, accent, readableText};
 })();

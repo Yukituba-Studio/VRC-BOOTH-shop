@@ -3,5 +3,7 @@
 .vrb-card-highlight :is(.item-card__title, .item-card__title-anchor, .item-card__shop-name, .item-card__shop-name-anchor),
 .vrb-card-highlight :is(.item-card__title, .item-card__shop-name) a{color:#252525!important;font-weight:700!important}
 .vrb-card-highlight :is(.item-card__price, .item-card__price *){color:#d93643!important;font-weight:700!important}
+.vrb-card-highlight :is(.item-card__price-container, [class^="item-card__price"], [class^="item-card__price"] *){color:#d93643!important;font-weight:700!important}
+.vrb-highlight-shop-name{display:block;color:#252525!important;font-weight:700!important;font-size:12px}
 .vrb-card-muted .item-card__thumbnail img{opacity:.5;filter:grayscale(.4)}
 .vrb-card-muted,.vrb-card-muted :is(a, .item-card__title, .item-card__price, .item-card__shop-name){color:#9296a1!important;font-weight:400!important}

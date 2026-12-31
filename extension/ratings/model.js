@@ -1,4 +1,13 @@
 globalThis.StarModel = (() => {
+  // booth.pm の商品URLにはショップ名がないため、特定できたショップのURLにする
+  function ratingUrl(id, shop, href) {
+    if (shop) return BoothRegistry.shopUrl(shop) + 'items/' + id;
+    const url = new URL(href);
+    return url.origin + url.pathname;
+  }
+  function validStars(value) {
+    return Number.isInteger(value) && value >= 1 && value <= 5;
+  }
   function itemId(value) {
     return BoothPage.itemId(value);
   }
@@ -53,8 +62,8 @@ globalThis.StarModel = (() => {
   function scope(id, kind, variation) {
     return kind === 'purchase' ? id + ':' + variation + ':purchase' : id + ':gift';
   }
-  function storageKey(id, kind, variation) {
-    return 'stars:v3:' + scope(id, kind, variation);
+  function storageKey(id, kind, variation, userId = '') {
+    return 'stars:v4:' + (userId || 'unverified') + ':' + scope(id, kind, variation);
   }
   function format(group) {
     const a = aggregate(group);
@@ -92,5 +101,5 @@ globalThis.StarModel = (() => {
     const specific = aggregate(groups.get(scope(id, 'purchase', variation)));
     return specific ? {group:specific} : null;
   }
-  return {itemId, validVariation, aggregate, index, scope, storageKey, format, total, giftLabel, adjust, remove, purchaseDisplay};
+  return {itemId, ratingUrl, validStars, validVariation, aggregate, index, scope, storageKey, format, total, giftLabel, adjust, remove, purchaseDisplay};
 })();

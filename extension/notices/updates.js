@@ -22,15 +22,22 @@ globalThis.UpdateNotice = (() => {
       return url.href;
     } catch { return null; }
   }
+  function releaseUrl(value, version) {
+    if (!parts(version)) return null;
+    const expected = 'https://github.com/Yukituba-Studio/VRC-BOOTH-shop/releases/download/v' +
+      version + '/VRC-BOOTH-shop-' + version + '.zip';
+    return value === expected ? expected : null;
+  }
   async function check(config, current, fetcher = fetch) {
     if (!config?.jsonUrl) return null;
     try {
       const response = await fetcher(config.jsonUrl, {cache:'no-store', signal:AbortSignal.timeout(10000)});
       if (!response.ok) return null;
       const data = await response.json();
-      const url = boothUrl(config.productUrl || data.boothUrl);
+      const url = releaseUrl(data.downloadUrl, data.version) ||
+        boothUrl(config.productUrl || data.boothUrl);
       return url && newer(data.version, current) ? {version:data.version, url} : null;
     } catch { return null; }
   }
-  return {newer, boothUrl, check};
+  return {newer, boothUrl, releaseUrl, check};
 })();

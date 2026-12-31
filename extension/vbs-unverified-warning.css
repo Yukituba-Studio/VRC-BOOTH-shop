@@ -1,0 +1,18 @@
+.vbs-unverified-note {
+  display:block;
+  width:fit-content;
+  max-width:100%;
+  box-sizing:border-box;
+  margin:6px 0 12px;
+  padding:3px 8px;
+  border:1px solid #d6b45e;
+  border-radius:6px;
+  background:#fff3cf;
+  color:#60470b !important;
+  font:600 12px/1.45 system-ui,sans-serif;
+}
+html.vbas-night .vbs-unverified-note {
+  border-color:#b89442 !important;
+  background:#4a3915 !important;
+  color:#ffe7a3 !important;
+}

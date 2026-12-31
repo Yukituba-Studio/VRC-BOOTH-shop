@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VRC BOOTH shop",
-  "version": "1.0.2",
+  "version": "1.2.0",
   "description": "__MSG_extensionDescription__",
   "permissions": [
     "storage",
@@ -112,10 +112,12 @@
         "common.js",
         "booth/page.js",
         "pack-core.js",
+        "pack-entrance.js",
         "content-pack.js"
       ],
       "css": [
-        "pack.css"
+        "pack.css",
+        "pack-entrance.css"
       ],
       "run_at": "document_idle"
     },
@@ -169,6 +171,19 @@
       ],
       "css": [
         "ratings/styles.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "js": [
+        "vbs-unverified-warning.js"
+      ],
+      "matches": [
+        "https://booth.pm/*",
+        "https://*.booth.pm/*"
+      ],
+      "css": [
+        "vbs-unverified-warning.css"
       ],
       "run_at": "document_idle"
     }

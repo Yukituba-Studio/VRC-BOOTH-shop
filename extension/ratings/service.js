@@ -1,26 +1,19 @@
 globalThis.StarService = (() => {
   const listUrl = 'https://2bakihsmt-ctrl.github.io/KI_VRCBOOTH/items.json';
   const rateUrl = 'https://booth-shop-registry.kirikabu.workers.dev/rate';
-  const installationIdKey = 'ratingInstallationId';
-  const installationIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const ratingIdentityUserIdKey = 'ratingIdentityUserId';
+  const userIdPattern = /^usr_[a-z0-9_-]{1,64}$/i;
+  const registrationSecretPattern = /^VRCB_[A-Za-z0-9_-]{43}$/;
   const selectedCache = new Map();
   let selectedAt = 0, selectedVersion = 2;
-  let installationIdPromise = null;
   const pending = new Set();
-  async function installationId() {
-    if (!installationIdPromise) {
-      installationIdPromise = (async () => {
-        const saved = (await chrome.storage.local.get(installationIdKey))[installationIdKey];
-        if (typeof saved === 'string' && installationIdPattern.test(saved)) return saved;
-        const id = crypto.randomUUID();
-        await chrome.storage.local.set({[installationIdKey]:id});
-        return id;
-      })().catch(error => {
-        installationIdPromise = null;
-        throw error;
-      });
-    }
-    return installationIdPromise;
+  async function ratingIdentity() {
+    const selected = (await chrome.storage.local.get(ratingIdentityUserIdKey))[ratingIdentityUserIdKey];
+    if (typeof selected !== 'string' || !userIdPattern.test(selected)) return null;
+    const key = 'registrationSecret:' + selected;
+    const secret = (await chrome.storage.local.get(key))[key];
+    if (typeof secret !== 'string' || !registrationSecretPattern.test(secret)) return null;
+    return {userId:selected, secret};
   }
   async function handle(message) {
     if (message.type === 'stars:load') {
@@ -44,7 +37,15 @@ globalThis.StarService = (() => {
             for (const id of missing) selectedCache.set(id, entries[id] || null);
           }
           const entries = ids.filter(id => selectedCache.get(id)).map(id => [id, selectedCache.get(id)]);
-          return {ok:true, data:selectedVersion === 1
+          let rising = [];
+          if (globalThis.StarTrends) {
+            const data = selectedVersion === 1 ? {version:1, items:entries.map(([, item]) => item)} :
+              {version:2, items:Object.fromEntries(entries)};
+            const groups = StarModel.index(data);
+            const counts = ids.map(id => [id, StarModel.total(groups, id)?.count || 0]);
+            try { rising = await StarTrends.observe(counts); } catch {}
+          }
+          return {ok:true, rising, data:selectedVersion === 1
             ? {version:1, items:entries.map(([, item]) => item)}
             : {version:2, items:Object.fromEntries(entries)}};
         } catch { return {ok:false}; }
@@ -59,14 +60,20 @@ globalThis.StarService = (() => {
         (kind === 'purchase' && !StarModel.validVariation(variation)) ||
         (!deleting && (!Number.isInteger(message.stars) || message.stars < 1 || message.stars > 5)))
       return {ok:false};
-    const key = StarModel.storageKey(id, kind, variation);
+    let identity;
+    try { identity = await ratingIdentity(); }
+    catch { return {ok:false}; }
+    if (!identity) return {ok:false, needsVerification:true};
+    if (message.identityUserId !== identity.userId) return {ok:false};
+    const key = StarModel.storageKey(id, kind, variation, identity.userId);
     if (pending.has(key)) return {ok:false};
     pending.add(key);
     try {
       const payload = {
         item:message.item,
         kind,
-        installationId:await installationId()
+        userId:identity.userId,
+        secret:identity.secret,
       };
       if (deleting) payload.action = 'delete';
       else payload.stars = message.stars;
@@ -80,6 +87,8 @@ globalThis.StarService = (() => {
       });
       const body = (await response.text()).trim();
       const result = /^OK(?:\s+([0-5]))?$/i.exec(body);
+      if (!response.ok && response.status === 403 && body === 'ERROR: invalid registration passphrase')
+        return {ok:false, needsVerification:true};
       if (!response.ok || !result) return {ok:false};
       const prev = result[1] === undefined ? 0 : Number(result[1]);
       if (deleting) await chrome.storage.local.remove(key);
