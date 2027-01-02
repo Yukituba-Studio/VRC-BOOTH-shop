@@ -19,8 +19,10 @@ globalThis.LanguagePreferences ||= (() => {
     const locale = effective(saved, url);
     if (locale === 'ja') return {locale, messages:{}};
     let messages = saved?.files?.[locale] || (saved?.locale === locale ? saved.messages : null);
-    if (!messages) {
-      try { messages = await download(locale); } catch { return {locale:'ja', messages:{}}; }
+    if (!messages || !Object.hasOwn(messages, 'このショップを登録')) {
+      try { messages = await download(locale); } catch {
+        if (!messages) return {locale:'ja', messages:{}};
+      }
     }
     return {locale, messages:messages || {}};
   }

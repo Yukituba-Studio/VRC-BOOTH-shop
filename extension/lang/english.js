@@ -1,5 +1,9 @@
 // Bundled English fallback also upgrades previously downloaded partial dictionaries.
 globalThis.EnglishStrings ||= {
+  "登録できませんでした (HTTP {code})":"Registration failed (HTTP {code})",
+  "登録が短時間に集中しています。約{n}分後にもう一度お試しください。":"Too many registrations. Please try again in about {n} minutes.",
+  "Userランク以上のアカウントの登録だけ反映されます。ランクが上がった後に、もう一度お試しください。":"Only accounts with User rank or higher can register. Please try again after reaching that rank.",
+  "現在ランク確認ができません。時間をおいてもう一度お試しください。":"Could not check your rank. Please try again later.",
   "お知らせ":"Notices",
   "お知らせはありません。":"No notices.",
   "言語":"Language",

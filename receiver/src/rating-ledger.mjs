@@ -10,7 +10,8 @@ export function consistentKv(kv, storage) {
     try { await write(); }
     catch { await new Promise(resolve => setTimeout(resolve, 1100)); await write(); }
   };
-  const owned = key => key.startsWith("rating:v2:") || key.startsWith("ban:") || key === "rating-identity-migration:v1";
+  const owned = key => key.startsWith("rating:v2:") || key.startsWith("ban:") ||
+    key.startsWith("unlimited:") || key === "rating-identity-migration:v1";
   return {
     async get(key) {
       if (counter(key)) return counters.get(key) ?? null;

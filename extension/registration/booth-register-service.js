@@ -51,7 +51,12 @@ globalThis.BoothRegisterService = (() => {
     if (message === 'ERROR: this account is banned') return 'このアカウントは登録できません。';
     if (message === 'ERROR: registration failed' || message === 'ERROR: registration credential check failed')
       return '登録できませんでした。時間をおいてもう一度お試しください。';
-    return message && message.length <= 300 ? message : '登録できませんでした (HTTP ' + code + ')';
+    if (/^登録が短時間に集中しています。約\d+分後にもう一度お試しください。$/.test(message)) return message;
+    if (message?.startsWith('Userランク以上のアカウントの登録だけ反映されます。'))
+      return 'Userランク以上のアカウントの登録だけ反映されます。ランクが上がった後に、もう一度お試しください。';
+    if (message?.startsWith('現在ランク確認ができません。') || message?.startsWith('VRChat APIが認証を拒否しました。'))
+      return '現在ランク確認ができません。時間をおいてもう一度お試しください。';
+    return '登録できませんでした (HTTP ' + code + ')';
   }
 
   async function send(key) {

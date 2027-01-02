@@ -602,13 +602,14 @@ table{border-collapse:collapse;width:100%;margin-top:1rem}th,td{padding:.55rem;b
 #shop-table tr.people>td{text-align:left;white-space:normal;background:#f4f4f4}
 .person{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;padding:.35rem 0}
 code{font-size:.85em}a{color:#111}.actions{white-space:nowrap}
-#status,#shop-status,#ban-status{min-height:1.5em;color:#555}.danger{font-weight:bold}
+#status,#shop-status,#ban-status,#limit-status{min-height:1.5em;color:#555}.danger{font-weight:bold}
 </style>
 <h1>VRC BOOTH shop 管理</h1>
 <nav role="tablist">
 <button id="tab-shops" type="button" role="tab" aria-selected="true" aria-controls="shops">登録ショップ</button>
 <button id="tab-ratings" type="button" role="tab" aria-selected="false" aria-controls="ratings">評価管理</button>
 <button id="tab-bans" type="button" role="tab" aria-selected="false" aria-controls="bans">アクセス禁止</button>
+<button id="tab-limits" type="button" role="tab" aria-selected="false" aria-controls="limits">制限解除</button>
 </nav>
 <section id="ratings" role="tabpanel" aria-labelledby="tab-ratings" hidden>
 <p>VRChat本人確認済みアカウントに紐付いた評価のみを表示します。アカウントIDや表示名は保存せず、照合用ハッシュだけを表示します。</p>
@@ -625,6 +626,15 @@ code{font-size:.85em}a{color:#111}.actions{white-space:nowrap}
 <p>禁止を解除すると、再び登録と評価ができます。削除した登録と評価は戻りません。</p>
 <p id="ban-status" role="status" aria-live="polite">読み込み中...</p>
 <table><thead><tr><th>名前</th><th>禁止日</th><th></th></tr></thead><tbody id="ban-rows"></tbody></table>
+</section>
+<section id="limits" role="tabpanel" aria-labelledby="tab-limits" hidden>
+<p>追加したアカウントは、本人確認（合言葉）の後のショップ登録で回数制限がかかりません。評価と匿名設定の制限、アクセス禁止は変わりません。コードで固定している管理者本人の例外は、この一覧には出ません。</p>
+<form id="limit-form" class="tools">
+<input id="limit-id" type="text" placeholder="usr_ で始まるuserID" aria-label="VRChatのuserID" size="44" autocomplete="off" spellcheck="false" required>
+<button id="limit-add" type="submit">追加</button>
+</form>
+<p id="limit-status" role="status" aria-live="polite">読み込み中...</p>
+<table><thead><tr><th>名前・userID</th><th>追加日</th><th></th></tr></thead><tbody id="limit-rows"></tbody></table>
 </section>
 <section id="shops" role="tabpanel" aria-labelledby="tab-shops">
 <div class="tools">
@@ -777,6 +787,48 @@ load(true);
    banStatus.textContent='禁止中: '+bans.length+' 人';
   }catch(error){list.replaceChildren();banStatus.textContent='読み込めませんでした: '+error.message}
  }
+ const limitStatus=document.querySelector('#limit-status');
+ async function loadLimits(done){
+  const list=document.querySelector('#limit-rows');
+  try{
+   const response=await fetch('/admin/limits',{cache:'no-store'});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const {limits}=await response.json();
+   list.replaceChildren(...limits.map(entry=>{
+    const row=document.createElement('tr');
+    const who=addCell(row,'');
+    who.append(profile(entry.userId,entry.name));
+    if(entry.name){const id=document.createElement('code');id.textContent=entry.userId;who.append(document.createElement('br'),id)}
+    addCell(row,day(entry.addedAt));
+    const button=document.createElement('button');button.type='button';button.textContent='解除をやめる';
+    button.addEventListener('click',async()=>{
+     if(!confirm((entry.name||entry.userId)+' の登録回数を、また制限しますか？'))return;
+     button.disabled=true;
+     try{
+      const removed=await fetch('/admin/limits/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId:entry.userId})});
+      if(!removed.ok)throw new Error('HTTP '+removed.status);
+      await loadLimits('また制限するようにしました');
+     }catch(error){limitStatus.textContent='変更できませんでした: '+error.message;button.disabled=false}
+    });
+    addCell(row,'').append(button);
+    return row;
+   }));
+   limitStatus.textContent=(done?done+'。':'')+'制限解除中: '+limits.length+' 人';
+  }catch(error){list.replaceChildren();limitStatus.textContent='読み込めませんでした: '+error.message}
+ }
+ document.querySelector('#limit-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const input=document.querySelector('#limit-id'),button=document.querySelector('#limit-add');
+  button.disabled=true;limitStatus.textContent='処理中...';
+  try{
+   const response=await fetch('/admin/limits/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId:input.value.trim()})});
+   if(response.status===400)throw new Error('userIDの形式を確認してください');
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   input.value='';
+   await loadLimits('追加しました');
+  }catch(error){limitStatus.textContent='追加できませんでした: '+error.message}
+  finally{button.disabled=false}
+ });
  function draw(){
   const word=fold(search.value.trim());
   const found=shops.filter(shop=>fold(shop.name+' '+shop.url).includes(word));
@@ -831,14 +883,15 @@ load(true);
    shopStatus.textContent='バックアップを保存しました';
   }catch(error){shopStatus.textContent='バックアップできませんでした: '+error.message}
  });
- for(const name of ['shops','ratings','bans'])document.querySelector('#tab-'+name).addEventListener('click',()=>{
-  for(const other of ['shops','ratings','bans']){
+ for(const name of ['shops','ratings','bans','limits'])document.querySelector('#tab-'+name).addEventListener('click',()=>{
+  for(const other of ['shops','ratings','bans','limits']){
    document.querySelector('#'+other).hidden=other!==name;
    document.querySelector('#tab-'+other).setAttribute('aria-selected',String(other===name));
   }
  });
  loadShops();
  loadBans();
+ loadLimits();
 }
 </script></html>`;
   return new Response(html, {
@@ -1046,6 +1099,47 @@ async function adminUnban(request, env) {
     await env.RATE_LIMIT_KV.delete(BAN_PREFIX + userId);
     return replyJson({ ok:true });
   } catch { return replyJson({ error:"could not unban" }, 503); }
+}
+
+// 管理画面で追加した、ショップ登録の回数制限を外すアカウント
+const UNLIMITED_PREFIX = "unlimited:";
+
+async function adminLimitList(env) {
+  try {
+    const limits = [];
+    for (const key of await env.RATE_LIMIT_KV.ownedKeys(UNLIMITED_PREFIX)) {
+      const raw = await env.RATE_LIMIT_KV.get(key);
+      if (raw) limits.push(JSON.parse(raw));
+    }
+    limits.sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt)));
+    return replyJson({ limits });
+  } catch { return replyJson({ error:"could not list accounts" }, 503); }
+}
+
+async function adminLimitAdd(request, env, fetcher) {
+  const userId = normalizeUserId((await readJsonBody(request))?.userId);
+  if (!userId) return replyJson({ error:"invalid user ID" }, 400);
+  // 名前は一覧の見出し用。登録がない人や、読めないときは空欄にする
+  let name = "";
+  try {
+    const registry = await readGitHubDocument(env, fetcher, "shops.json");
+    name = registry.shops.flatMap(shop => shop.registeredBy || [])
+      .filter(r => r?.id === userId).at(-1)?.name || "";
+  } catch {}
+  try {
+    await env.RATE_LIMIT_KV.put(UNLIMITED_PREFIX + userId,
+      JSON.stringify({ userId, name, addedAt: new Date().toISOString() }));
+    return replyJson({ ok:true });
+  } catch { return replyJson({ error:"could not add" }, 503); }
+}
+
+async function adminLimitRemove(request, env) {
+  const userId = normalizeUserId((await readJsonBody(request))?.userId);
+  if (!userId) return replyJson({ error:"invalid user ID" }, 400);
+  try {
+    await env.RATE_LIMIT_KV.delete(UNLIMITED_PREFIX + userId);
+    return replyJson({ ok:true });
+  } catch { return replyJson({ error:"could not remove" }, 503); }
 }
 
 // リセット前や手動で取る控え。公開リポジトリには置かず、KVとダウンロードに残す
@@ -1343,7 +1437,11 @@ async function handleRegisterRequest(request, env, fetcher) {
     return reply("ERROR: registration credential check failed", 503);
   }
   // 合言葉の確認とアクセス禁止の判定を通った後に限り、対象IDは登録回数を数えない
-  if (userId !== UNLIMITED_REGISTRATION_USER_ID) {
+  let unlimited = userId === UNLIMITED_REGISTRATION_USER_ID;
+  try {
+    unlimited ||= !!await env.RATE_LIMIT_KV.get(UNLIMITED_PREFIX + userId);
+  } catch { /* 読めないときは通常どおり制限する */ }
+  if (!unlimited) {
     const rl = await checkRateLimit(request, env, userId);
     if (!rl.ok) return reply(rl.message, rl.status);
   }
@@ -1443,7 +1541,7 @@ export async function handle(request, env, fetcher = fetch) {
     // ブラウザは認証情報を自動で付けるため、別サイトからの操作を拒否する
     if (request.method === "POST" && request.headers.get("Origin") !== url.origin)
       return reply("ERROR: cross-origin request", 403);
-    if (/^\/admin\/(?:ratings|bans)/.test(url.pathname) && !env.RATING_SERIALIZED)
+    if (/^\/admin\/(?:ratings|bans|limits)/.test(url.pathname) && !env.RATING_SERIALIZED)
       return forwardToLedger(request, env);
     if (url.pathname === "/admin") {
       if (request.method !== "GET") return reply("ERROR: GET required", 405);
@@ -1468,6 +1566,18 @@ export async function handle(request, env, fetcher = fetch) {
     if (url.pathname === "/admin/bans/remove") {
       if (request.method !== "POST") return reply("ERROR: POST required", 405);
       return adminUnban(request, env);
+    }
+    if (url.pathname === "/admin/limits") {
+      if (request.method !== "GET") return reply("ERROR: GET required", 405);
+      return adminLimitList(env);
+    }
+    if (url.pathname === "/admin/limits/add") {
+      if (request.method !== "POST") return reply("ERROR: POST required", 405);
+      return adminLimitAdd(request, env, fetcher);
+    }
+    if (url.pathname === "/admin/limits/remove") {
+      if (request.method !== "POST") return reply("ERROR: POST required", 405);
+      return adminLimitRemove(request, env);
     }
     if (url.pathname === "/admin/ratings") {
       if (request.method !== "GET") return reply("ERROR: GET required", 405);

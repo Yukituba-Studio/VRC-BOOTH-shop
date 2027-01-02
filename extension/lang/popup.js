@@ -41,7 +41,7 @@
     busy = true; render();
     try {
       const files = {...saved.files};
-      if (entry.locale !== 'ja' && !files[entry.locale])
+      if (entry.locale !== 'ja' && (!files[entry.locale] || !Object.hasOwn(files[entry.locale], 'このショップを登録')))
         files[entry.locale] = catalog.parseLanguage(await catalog.download(entry.locale + '.json'), entry.locale);
       saved = {...saved, files, manualLocale:entry.locale, automatic:false,
         locale:entry.locale, messages:files[entry.locale] || {}};

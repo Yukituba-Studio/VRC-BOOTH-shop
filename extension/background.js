@@ -13,10 +13,11 @@ let lastFailure = 0;
 const shopInfoBackfills = new Set();
 
 async function downloadLanguage(locale) {
-  if (!['en', 'ko'].includes(locale)) throw new Error('Unsupported language');
+  if (!['en', 'ko', 'yue', 'zh-CN', 'es', 'pt-BR', 'de', 'fr', 'ru', 'id', 'th'].includes(locale))
+    throw new Error('Unsupported language');
   const key = 'languageDownload:v1:' + locale;
   const saved = await chrome.storage.local.get(key);
-  if (saved[key]) return saved[key];
+  if (saved[key] && Object.hasOwn(saved[key], 'このショップを登録')) return saved[key];
   const response = await fetch('https://2bakihsmt-ctrl.github.io/KI_VRCBOOTH/lang/' + locale + '.json',
     {cache:'no-cache', signal:AbortSignal.timeout(10000)});
   if (!response.ok) throw new Error('Language download failed');
