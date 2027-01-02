@@ -1321,6 +1321,9 @@ async function handleVerifyRequest(request, env, fetcher) {
   }
 }
 
+// ショップ登録の回数制限を受けないVRChat userID（秘密情報ではない）
+const UNLIMITED_REGISTRATION_USER_ID = "usr_4fc7525d-2239-4eef-a0ce-fe0aeb2108e1";
+
 async function handleRegisterRequest(request, env, fetcher) {
   if (request.method !== "POST") return reply("ERROR: POST required", 405);
   const body = await readJsonBody(request);
@@ -1339,8 +1342,11 @@ async function handleRegisterRequest(request, env, fetcher) {
   } catch {
     return reply("ERROR: registration credential check failed", 503);
   }
-  const rl = await checkRateLimit(request, env, userId);
-  if (!rl.ok) return reply(rl.message, rl.status);
+  // 合言葉の確認とアクセス禁止の判定を通った後に限り、対象IDは登録回数を数えない
+  if (userId !== UNLIMITED_REGISTRATION_USER_ID) {
+    const rl = await checkRateLimit(request, env, userId);
+    if (!rl.ok) return reply(rl.message, rl.status);
+  }
   const rank = await checkTrustRank(env, name, userId, fetcher);
   if (!rank.ok) return reply(rank.message, rank.status);
   try {

@@ -18,7 +18,7 @@ VRChatユーザーが登録したBOOTHショップを見つけやすくするChr
 
 ## 更新方法
 
-1. 版番号入りZIP（例: `VRC-BOOTH-shop-1.2.0.zip`）をダウンロードします。
+1. 版番号入りZIP（例: `VRC-BOOTH-shop-1.3.0.zip`）をダウンロードします。
 2. ZIPを展開し、中の固定名フォルダ `VRC BOOTH shop` の内容を、初回にChromeへ読み込ませた同じフォルダへ上書きします。展開先のフォルダ名と場所は変えません。
 3. `chrome://extensions` で VRC BOOTH shop の再読み込みボタンを押します。
 

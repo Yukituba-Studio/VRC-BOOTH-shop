@@ -9,9 +9,9 @@
   async function show() {
     let state;
     try { state = await chrome.runtime.sendMessage({type: 'state'}); } catch { return; }
-    if (!state || !state.ok) return;
-    const shop = state.shops.find(s => s.key === key);
+    const shop = await ShopRegisterButton.shopState(key, state);
     if (!shop || !document.body) return;
+    host?.remove();
     host = document.createElement('div');
     const shadow = host.attachShadow({mode: 'open'});
     const style = document.createElement('style');
@@ -36,13 +36,13 @@
     `);
     const panel = document.createElement('section');
     panel.className = 'panel';
-    ui.attr(panel, "aria-label", '登録済みショップ');
+    ui.attr(panel, "aria-label", shop.registeredBy.length ? '登録済みショップ' : '未登録ショップ');
     const heading = document.createElement('div');
     heading.className = 'heading';
     const shopImage = ShopImages.create(40, shop.thumbnailUrl);
     const title = document.createElement('strong');
     title.className = 'title';
-    ui.assign(title, '登録済みショップ');
+    ui.assign(title, shop.registeredBy.length ? '登録済みショップ' : '未登録ショップ');
     const close = document.createElement('button');
     close.className = 'close';
     ui.assign(close, '×');
@@ -88,6 +88,7 @@
       anonymous.append(icon, label);
       panel.append(anonymousDivider, anonymous);
     }
+    ShopRegisterButton.addToPanel(panel, key, show);
     shadow.append(style, panel);
     document.body.append(host);
   }

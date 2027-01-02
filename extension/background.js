@@ -2,6 +2,7 @@ importScripts('common.js', 'booth/page.js');
 importScripts('pack-core.js', 'pack-worker.js');
 importScripts('ratings/model.js', 'ratings/selection.js', 'ratings/trends.js', 'ratings/service.js');
 importScripts('notices/center.js');
+importScripts('registration/booth-register-service.js');
 
 const REGISTRY_URL = 'https://2bakihsmt-ctrl.github.io/KI_VRCBOOTH/shops.json';
 const UPDATE_INFO_URL = 'https://booth-shop-registry.kirikabu.workers.dev/update-info';
@@ -125,6 +126,7 @@ async function backfillShopInfo(key, shop, meta) {
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message.target === 'pack-parser') return false;
+  if (String(message.type).startsWith('boothRegister:')) return false;
   (async () => {
     if (message.type === 'language:download') {
       try { return {ok:true, messages:await downloadLanguage(message.locale)}; }
